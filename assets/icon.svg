@@ -1,0 +1,5 @@
+<!-- ホーム画面アイコンの元データ（23区版の A「23」バッジと同じ作り）。文字は Zen Kaku Gothic New (900)。地名が長いので2行 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#151a16"/>
+<text x="256" y="236" text-anchor="middle" font-family="Zen Kaku Gothic New" font-weight="900" font-size="120" fill="#fff" letter-spacing="-2">南東北</text>
+<text x="256" y="334" text-anchor="middle" font-family="Zen Kaku Gothic New" font-weight="900" font-size="80" fill="#fff" letter-spacing="0">＋新潟</text>
+<g stroke-width="22" stroke-linecap="round"><path d="M136 394H196" stroke="#2E9B55"/><path d="M226 394H286" stroke="#E0742B"/><path d="M316 394H376" stroke="#0068B7"/></g></svg>

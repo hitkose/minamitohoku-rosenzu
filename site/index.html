@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>南東北・新潟 路線図</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="南東北・新潟路線図">
+<script>try{const t=JSON.parse(localStorage.getItem('minamitohoku-pref')||'{}').theme;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link href="vendor/maplibre-gl/maplibre-gl.css" rel="stylesheet">
+<style>
+/* フォントは同梱（scripts/fonts.py で使う文字だけに絞ったもの）。Google Fonts には接続しない */
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:400;font-display:swap;src:url(fonts/zkgn-400.woff2) format("woff2")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:500;font-display:swap;src:url(fonts/zkgn-500.woff2) format("woff2")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:700;font-display:swap;src:url(fonts/zkgn-700.woff2) format("woff2")}
+</style>
+<style>
+/* VOICE: 駅の案内サインのように簡潔で迷わない
+   IDEA: 駅構内に掲げられた東京の路線案内図
+   PICTURE: 実座標で描いた南東北と新潟の全路線が、各社のラインカラーで画面いっぱいに広がる
+   COLOUR and TYPE: 白地（夜は深緑黒）＋各路線のラインカラー、UIは墨色／Zen Kaku Gothic New
+   LAYOUT: 全画面マップ＋上部の検索バー＋下から出るシート（900px以上は右パネル） */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1511);--ink:light-dark(#151a16,#eef2ee);--mute:light-dark(#5b645d,#a3aea6);--faint:light-dark(#c9cfca,#36423b);--line:light-dark(#e2e6e2,#26312b);--card:light-dark(#ffffff,#161e19);--acc:light-dark(#151a16,#eef2ee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+#map{position:fixed;inset:0;background:var(--bg)}
+.maplibregl-ctrl-bottom-right{transition:bottom .25s ease}
+.maplibregl-ctrl.maplibregl-ctrl-attrib{background:color-mix(in srgb,var(--card) 85%,transparent);color:var(--mute);font:11px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif}
+.maplibregl-ctrl-attrib a{color:var(--ink)}
+header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px 12px;pointer-events:none}
+header>*{pointer-events:auto}
+.badge{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 2px 12px #0002;flex:none}
+.badge b{display:grid;place-items:center;height:34px;padding:0 10px;border-radius:999px;white-space:nowrap;background:var(--ink);color:var(--bg);font-size:13px}
+.badge b.two{line-height:1.05;font-size:12px;text-align:center}.badge b.two small{display:block;font-size:10px;font-weight:700}
+.mapsbtn{all:unset;display:block;cursor:pointer;border-radius:999px;-webkit-tap-highlight-color:transparent}.mapsbtn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}.mapsbtn:active b{opacity:.8}
+a.row{text-decoration:none;color:inherit}.row .here{font-size:12px;color:var(--mute);font-style:normal}
+.badge span{font-weight:700;padding-right:10px;white-space:nowrap}
+@media(max-width:600px){.badge span{display:none}}
+.search{position:relative;flex:1;max-width:420px}
+.search input{width:100%;height:46px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 18px;font-size:16px;box-shadow:0 2px 12px #0002}
+#results{position:absolute;top:52px;left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0003;list-style:none;margin:0;padding:6px;max-height:60vh;overflow:auto}
+#results:empty{display:none}
+.btn{margin-left:auto;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;box-shadow:0 2px 12px #0002;white-space:nowrap;flex:none}
+:is(.btn,.chip,.row,.x,.nbb,.search input):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0002;padding:6px 18px 28px;transition:transform .25s ease}
+#sheet.off{transform:translateY(110%)}
+.grip{width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 8px}
+@media(min-width:900px){#sheet{left:auto;top:76px;right:14px;bottom:14px;width:380px;max-height:none;border:1px solid var(--line);border-radius:16px}#sheet.off{transform:translateX(120%)}.grip{display:none}}
+.top{display:flex;align-items:flex-start;gap:10px}.top>div{flex:1}
+.x{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;font-size:20px;line-height:1}
+.fav{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;font-size:22px;line-height:1;color:var(--mute)}
+.fav[aria-pressed=true]{color:#e0a800;border-color:#e0a800}
+.fav:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#results .favh{padding:8px 4px 4px;font-size:13px;color:var(--mute)}
+#results .row .star{color:#e0a800;margin-right:4px}
+.kicker{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.kicker i{width:14px;height:14px;border-radius:50%;background:var(--c)}
+h2{font-size:34px;line-height:1.05;margin:4px 0 0;text-wrap:balance}
+h2 .yomi{display:block;font-size:14px;line-height:1.3;font-weight:500;color:var(--mute);letter-spacing:.06em;margin-bottom:2px}   /* 駅の詳細の駅名だけにふりがな（data.json の k） */
+h3{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
+.chip i,.ln i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}
+.rows{list-style:none;margin:0;padding:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 4px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;text-align:left;font-size:16px}
+.row em{font-style:normal;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.row small{color:var(--mute);font-size:13px;margin-left:8px}
+.nb{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.ln{display:flex;align-items:center;gap:8px;font-size:14px}
+.nbs{display:flex;flex-wrap:wrap;gap:6px}
+.nbb{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
+.nbb em{font-style:normal;color:var(--mute);font-size:13px;margin-left:6px;white-space:nowrap}
+.spots{list-style:none;margin:0;padding:0}.spots li{padding:9px 4px;border-bottom:1px solid var(--line)}
+.empty{color:var(--mute);font-size:15px;margin:0}
+.note{font-size:13px;color:var(--mute);margin:22px 0 0}
+#probe{position:absolute;visibility:hidden}
+.btn.ic{margin-left:0;width:46px;padding:0;display:grid;place-items:center}
+.btn.ic svg{width:22px;height:22px}
+/* 狭い画面（表示サイズを大きくした端末など、幅380px以下）では上部の余白を詰めて検索欄の幅を確保する */
+@media(max-width:380px){header{gap:6px;padding:8px}.badge{padding:3px}.badge b{padding:0 7px;font-size:12px}.search input{padding:0 10px;font-size:15px}.btn{padding:0 10px}.btn.ic{width:42px}.seg.icons .opt{gap:4px;padding:0 4px;font-size:13px;white-space:nowrap}.seg.icons .opt svg{width:26px}}
+#settings{position:fixed;top:64px;right:12px;width:min(320px,calc(100% - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0003;padding:6px 16px 16px;z-index:5}
+#settings{max-height:calc(100dvh - 76px);overflow:auto}
+#settings[hidden]{display:none}
+.exp{margin-top:18px;border-top:1px solid var(--line);padding-top:6px}.exp summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--mute)}.exp summary::-webkit-details-marker{display:none}.exp summary::before{content:'▸';margin-right:8px}.exp[open] summary::before{content:'▾'}.exp summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#settings h3:first-of-type{margin-top:10px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg.icons,.seg.two{grid-template-columns:repeat(2,1fr)}
+.opt{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer;font-size:15px}
+.opt:disabled{opacity:.45;cursor:not-allowed}.pend{font-size:12px;color:var(--mute);margin:6px 0 0}
+.opt[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
+.opt svg{flex:none;width:34px;height:20px}
+.about-btn{width:100%;margin-top:18px}
+.about p{margin:0 0 10px;font-size:15px}.about ul{margin:0 0 6px;padding-left:1.2em}.about li{font-size:14px;margin:0 0 8px}.about a{color:var(--ink)}
+.opt:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#sheet{transition:none}}
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="南東北と新潟県（宮城県・山形県・福島県・新潟県）の路線図。上の検索欄から駅を探せます。"></div>
+<header>
+  <div class="badge"><button type="button" class="mapsbtn" data-maps aria-label="路線図の一覧を開く（表示中: 南東北・新潟）" title="路線図の一覧"><b class="two">南東北<small>＋新潟</small></b></button><span>路線図</span></div>
+  <div class="search"><input id="q" type="search" placeholder="駅名で検索" autocomplete="off" aria-label="駅名で検索"><ul id="results" role="listbox"></ul></div>
+  <button class="btn" id="reset">全体</button>
+  <button class="btn ic" id="setbtn" aria-label="設定" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+</header>
+<section id="settings" hidden aria-label="設定">
+  <h3>画面の色</h3>
+  <div class="seg" data-pref="theme">
+    <button class="opt" data-v="auto">自動</button><button class="opt" data-v="light">ライト</button><button class="opt" data-v="dark">ダーク</button>
+  </div>
+  <h3>背景地図</h3>
+  <div class="seg two" data-pref="map">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <details class="exp"><summary>試験的機能</summary>
+  <h3>ロープウェイ・ケーブルカー等</h3>
+  <div class="seg two" data-pref="aerial">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <h3>航路</h3>
+  <div class="seg two" data-pref="ferry">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <p class="pend" data-pend="ferry" hidden>データの準備中のため、まだ表示できません</p>
+  <h3>貨物線など旅客以外の路線</h3>
+  <div class="seg two" data-pref="freight">
+    <button class="opt" data-v="on">表示</button><button class="opt" data-v="off">非表示</button>
+  </div>
+  <p class="pend" data-pend="freight" hidden>データの準備中のため、まだ表示できません</p>
+  </details>
+  <h3>駅のアイコン</h3>
+  <div class="seg icons" data-pref="icon">
+    <button class="opt" data-v="ring"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10H34" stroke="#00A7DB" stroke-width="4"/><circle cx="17" cy="10" r="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/></svg>標準</button>
+    <button class="opt" data-v="dot"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10H34" stroke="#00A7DB" stroke-width="4"/><circle cx="17" cy="10" r="6" fill="var(--ink)" stroke="var(--bg)" stroke-width="1.5"/></svg>塗りつぶし</button>
+    <button class="opt" data-v="line"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10H34" stroke="#00A7DB" stroke-width="4"/><circle cx="17" cy="10" r="6" fill="var(--bg)" stroke="#00A7DB" stroke-width="2.5"/></svg>路線の色</button>
+    <button class="opt" data-v="small"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10H34" stroke="#00A7DB" stroke-width="4"/><circle cx="17" cy="10" r="3.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/></svg>小さめ</button>
+  </div>
+  <button class="opt about-btn" data-about>このアプリについて・出典</button>
+</section>
+<section id="sheet" class="off" aria-live="polite"></section>
+<span id="probe"></span>
+<script type="module">
+import * as maplibregl from './vendor/maplibre-gl/maplibre-gl.mjs';
+
+const sheet=document.getElementById('sheet'),hdr=document.querySelector('header'),probe=document.getElementById('probe'),mapEl=document.getElementById('map');
+let D;
+try{const r=await fetch('data.json');if(!r.ok)throw new Error(r.status);D=await r.json()}
+catch(e){sheet.classList.remove('off');sheet.textContent='データを読み込めませんでした: '+e.message;throw e}
+const L=D.L,G=D.G;
+G.forEach((g,i)=>{g.i=i});
+L.forEach((l,i)=>{l.i=i;const p=l.s.map(s=>s[0]);l.nb=new Map();
+  for(const [a,b] of l.e){const ga=p[a],gb=p[b];if(ga===gb)continue;
+    if(!l.nb.has(ga))l.nb.set(ga,new Set());if(!l.nb.has(gb))l.nb.set(gb,new Set());l.nb.get(ga).add(gb);l.nb.get(gb).add(ga)}
+  const seen=new Set();l.order=p.filter(g=>!seen.has(g)&&seen.add(g))});
+const rad=Math.PI/180;
+const dist=(a,b)=>{const p=(b.la-a.la)*rad,q=(b.lo-a.lo)*rad,h=Math.sin(p/2)**2+Math.cos(a.la*rad)*Math.cos(b.la*rad)*Math.sin(q/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+const fmt=d=>d<1?Math.round(d*100)*10+' m':d.toFixed(1)+' km';
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short=n=>n.replace(/^(東京メトロ|JR)/,'');
+
+// ---- 色 ----
+let C={},dark=false;
+const pref={theme:'auto',icon:'ring',map:'on',ferry:'off',freight:'off',aerial:'off'};
+try{const p=JSON.parse(localStorage.getItem('minamitohoku-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon;if(['on','off'].includes(p.map))pref.map=p.map;for(const k of ['ferry','freight','aerial'])if(['on','off'].includes(p[k]))pref[k]=p[k]}catch(e){}
+// 航路・貨物線のデータの取得が終わっているか（scripts/osm_extras.py が書き換える）。終わっていない種類は選べない
+const OSM_OK={"ferry":true,"freight":false};
+for(const k in OSM_OK)if(!OSM_OK[k])pref[k]='off';
+// ダークモード用に暗いラインカラーを明るくする
+function lighten(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
+  const k=lum<.45?.45:0,f=x=>Math.round(x+(255-x)*k);return `rgb(${f(r)},${f(g)},${f(b)})`}
+function readColors(){const g=n=>{probe.style.color=`var(--${n})`;return getComputedStyle(probe).color};
+  C={bg:g('bg'),ink:g('ink'),mute:g('mute'),faint:g('faint')};const m=C.bg.match(/\d+/g)||[255,255,255];dark=(+m[0]+ +m[1]+ +m[2])<300;
+  document.querySelector('meta[name=theme-color]').content=C.bg}
+readColors();
+
+// ---- 地図データ（GeoJSON） ----
+const pt=(lo,la)=>({type:'Point',coordinates:[lo,la]});
+// 地方部: 半径5km以内にある他の駅の数で決める。3〜5駅なら ru=1、0〜2駅（ほぼ隣の駅だけ）なら ru=2。
+// 表示の段階 vt（0: 1路線、1: 2〜3路線、2: 4〜6路線、3: 7路線以上）を ru だけ上げ、引いた画面でも丸と駅名を出す
+const RU=(()=>{const cell=.05,grid=new Map(),key=(x,y)=>x+','+y,r=[];
+  G.forEach(g=>{const k=key(Math.floor(g.lo/cell),Math.floor(g.la/cell));if(!grid.has(k))grid.set(k,[]);grid.get(k).push(g)});
+  for(const g of G){const cx=Math.floor(g.lo/cell),cy=Math.floor(g.la/cell),K=Math.cos(g.la*Math.PI/180);let n=0;
+    for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++)for(const h of grid.get(key(cx+dx,cy+dy))||[])
+      if(h!==g&&Math.hypot((h.lo-g.lo)*K*111.32,(h.la-g.la)*110.57)<5)n++;
+    r[g.i]=n<=2?2:n<=5?1:0}
+  return r})();
+const vtOf=g=>{const n=g.l.length;return Math.min(3,(n>=7?3:n>=4?2:n>=2?1:0)+RU[g.i])};
+const ST={type:'FeatureCollection',features:G.map(g=>{const c=L[g.l[0]].c;
+  return{type:'Feature',id:g.i,geometry:pt(g.lo,g.la),properties:{i:g.i,n:g.n,nl:g.l.length,vt:vtOf(g),ru:RU[g.i],tr:g.l.length>1?1:0,o:g.o?1:0,pr:g.l.length-(g.o?.5:0),lc:c,lcd:lighten(c)}}})};
+// ターミナル駅: 路線ごとのホームの位置（L[].s の座標）が離れている乗換駅は、拡大したとき
+// 各ホームを包む角丸の帯（駅の中心から各ホームへの太い線）と、路線ごとのホームの小さな丸で描く
+const HUBZ=14;   // これ以上拡大したら帯で描く
+const HUBS=[],PLATS=[],hubSet=new Set();
+G.forEach(g=>{if(g.l.length<2)return;const ps=[];
+  g.l.forEach(li=>L[li].s.forEach(s=>{if(s[0]===g.i&&!ps.some(q=>Math.abs(q[0]-s[2])<2.5e-4&&Math.abs(q[1]-s[1])<2e-4))ps.push([s[2],s[1],li])}));
+  if(ps.length<2)return;
+  const k=Math.cos(g.la*Math.PI/180),far=Math.max(...ps.map(q=>Math.hypot((q[0]-g.lo)*k,q[1]-g.la)));
+  if(far<3.5e-4)return;   // ホームが約40m以内に収まる駅は丸1つのまま
+  hubSet.add(g.i);
+  HUBS.push({type:'Feature',properties:{i:g.i},geometry:{type:'MultiLineString',coordinates:ps.map(q=>[[g.lo,g.la],[q[0],q[1]]])}});
+  ps.forEach(q=>PLATS.push({type:'Feature',properties:{i:g.i,c:L[q[2]].c,cd:lighten(L[q[2]].c)},geometry:pt(q[0],q[1])}));
+});
+ST.features.forEach(f=>f.properties.hub=hubSet.has(f.properties.i)?1:0);
+// 路線の線形。同じ区間を走る路線を並べて描くため、ずらし量 s（線幅の半分単位、正なら進行方向の右）ごとに分ける
+const LINES={type:'FeatureCollection',features:L.flatMap(l=>{const by=new Map();
+  l.e.forEach(([a,b],k)=>{const q=l.g&&l.g[k],w=(l.w&&l.w[k])||[0,0];
+    if(!q){if(!by.has(0))by.set(0,[]);by.get(0).push([[l.s[a][2],l.s[a][1]],[l.s[b][2],l.s[b][1]]]);return}
+    const n=q.length/2;
+    for(let m=0;m<w.length;m+=2){const i0=w[m],i1=m+2<w.length?w[m+2]:n-1,v=w[m+1],o=[];
+      for(let i=i0;i<=i1;i++)o.push([q[2*i+1],q[2*i]]);
+      if(o.length>1){if(!by.has(v))by.set(v,[]);by.get(v).push(o)}}});
+  return[...by].map(([v,cs])=>({type:'Feature',properties:{i:l.i,c:l.c,cd:lighten(l.c),s:v,sk:l.n.includes('新幹線')?1:0},geometry:{type:'MultiLineString',coordinates:cs}}))})};
+const WA={};G.forEach(g=>{if(!g.o)(WA[g.w]=WA[g.w]||[]).push(g)});
+const WARDS={type:'FeatureCollection',features:Object.entries(WA).map(([n,a])=>({type:'Feature',properties:{n},
+  geometry:pt(a.reduce((s,g)=>s+g.lo,0)/a.length,a.reduce((s,g)=>s+g.la,0)/a.length)}))};
+
+// ---- ズーム ----
+// 旧版の拡大率 u（1px あたり 1e-4 度≒11.1m）と MapLibre のズーム z の関係: z = Z0 - log2(u)
+const Z0=12.48,zOf=u=>Z0-Math.log2(u);
+const ZS={hideSingle:zOf(4),wardOn:zOf(8),wardOff:zOf(1.2),lab4:zOf(3.5),lab2:zOf(1.8),lab1:zOf(.9)};
+const R0=[7,1.0,10,1.6,11,2.0,12,3.0,13,4.6,16,5.6]; // ズームごとの駅の半径
+const byZoom=f=>{const o=['interpolate',['linear'],['zoom']];for(let k=0;k<R0.length;k+=2)o.push(R0[k],f(R0[k+1],R0[k]));return o};
+const LW=['interpolate',['linear'],['zoom'],7,1.2,10,2.2,11,3,12.5,4.5,13.5,6,16,8],LWH=['interpolate',['linear'],['zoom'],7,4,10,5.2,11,6,12.5,7.5,13.5,9,16,11];
+// 横にずらす量（線幅の半分 × s）。線幅と同じ間隔で並ぶ
+// 新幹線は線を1.6倍の太さにして、中央に細い線を入れる
+const LWK=w=>w.map((v,i)=>i>=3&&i%2===0?['case',['==',['get','sk'],1],v*1.6,v]:v);
+const LOFF=['interpolate',['linear'],['zoom'],7,['*',['get','s'],.6],10,['*',['get','s'],1.1],11,['*',['get','s'],1.5],12.5,['*',['get','s'],2.25],13.5,['*',['get','s'],3],16,['*',['get','s'],4]];
+
+let state={g:null,line:null};
+const hlIds=()=>state.line===null?null:L[state.line].order;
+const FR=['ZKGN Regular'],FB=['ZKGN Bold'];
+const big=['>=',['get','nl'],4];
+// お気に入りの駅。データを作り直しても変わらないよう「駅名@緯度,経度（約100m単位）」で覚える
+const favKey=g=>g.n+'@'+g.la.toFixed(3)+','+g.lo.toFixed(3);
+let favs=new Set();try{const v=JSON.parse(localStorage.getItem('minamitohoku-fav')||'[]');if(Array.isArray(v))favs=new Set(v.filter(x=>typeof x==='string'))}catch(e){}
+const isFav=i=>favs.has(favKey(G[i]));
+const favIds=()=>G.filter(g=>favs.has(favKey(g))).map(g=>g.i);
+function toggleFav(i){const k=favKey(G[i]);if(favs.has(k))favs.delete(k);else favs.add(k);
+  try{localStorage.setItem('minamitohoku-fav',JSON.stringify([...favs]))}catch(e){}paint()}
+const labLayout={'text-field':['get','n'],'text-font':['case',big,['literal',FB],['literal',FR]],'text-size':['case',big,13,12],
+  'text-variable-anchor':['left','right','bottom','top'],'text-radial-offset':.75,'text-justify':'auto','text-padding':2,'text-max-width':30,
+  'symbol-sort-key':['-',0,['get','pr']]};
+// 駅名を出し始めるズーム。地方部の駅（ru）は別の層で早めに出す（重なる駅名は MapLibre が間引く）
+const LABELS=[['lab-d',['==',['get','vt'],0],ZS.lab1],['lab-c',['all',['==',['get','vt'],1],['==',['get','ru'],0]],ZS.lab2],
+  ['lab-b',['all',['==',['get','vt'],2],['==',['get','ru'],0]],ZS.lab4],['lab-a',['==',['get','vt'],3],0],
+  ['lab-r1',['all',['==',['get','ru'],1],['<',['get','vt'],3]],zOf(5.5)],['lab-r2',['all',['==',['get','ru'],2],['<',['get','vt'],3]],zOf(16)]];
+const LAB_IDS=[...LABELS.map(x=>x[0]),'lab-line','lab-sel'];
+
+// 路線図の範囲（隣接駅を含む全駅＋余白約2km）。背景地図のタイルはこの外を読み込まない（通信量を減らすため）
+const allIds=G.filter(g=>!g.o).map(g=>g.i);
+const MAP_BOUNDS=(()=>{let x0=180,y0=90,x1=-180,y1=-90;for(const g of G){x0=Math.min(x0,g.lo);x1=Math.max(x1,g.lo);y0=Math.min(y0,g.la);y1=Math.max(y1,g.la)}
+  const m=0.02;return[x0-m*1.25,y0-m,x1+m*1.25,y1+m]})();
+const GSI='<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+// 地図の文字は同梱のフォントから端末で描く（地理院のグリフには接続しない）。glyphs は形式上必要なだけで、読み込まれない
+const fontUrl=w=>new URL('fonts/zkgn-'+w+'.woff2',location.href).href;
+const style={version:8,glyphs:new URL('glyphs/',location.href).href+'{fontstack}/{range}.pbf',
+  'font-faces':{'ZKGN Regular':[{url:fontUrl(500)}],'ZKGN Bold':[{url:fontUrl(700)}]},
+  sources:{pale:{type:'raster',tiles:['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'],tileSize:256,minzoom:9,maxzoom:18,bounds:MAP_BOUNDS,attribution:GSI},
+    lines:{type:'geojson',data:LINES},st:{type:'geojson',data:ST},'osm-ferry':{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'},'osm-freight':{type:'geojson',data:{type:'FeatureCollection',features:[]}},'osm-aerial':{type:'geojson',data:{type:'FeatureCollection',features:[]}},'osm-aerial-st':{type:'geojson',data:{type:'FeatureCollection',features:[]}},hubs:{type:'geojson',data:{type:'FeatureCollection',features:HUBS}},plats:{type:'geojson',data:{type:'FeatureCollection',features:PLATS}},wards:{type:'geojson',data:WARDS}},
+  layers:[
+    {id:'bg',type:'background',paint:{'background-color':C.bg}},
+    {id:'pale',type:'raster',source:'pale'},
+    {id:'wards',type:'symbol',source:'wards',minzoom:ZS.wardOn,maxzoom:ZS.wardOff,layout:{'text-field':['get','n'],'text-font':FB,'text-size':['step',['zoom'],13,ZS.hideSingle,15],'text-padding':6}},
+    {id:'freight',type:'line',source:'osm-freight',layout:{visibility:'none','line-cap':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],8,1,13,2.2,16,3],'line-dasharray':[2,1.5]}},
+    {id:'aerial',type:'line',source:'osm-aerial',layout:{visibility:'none','line-cap':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],8,1.2,13,2.5,16,3.5]}},
+    {id:'aerial-st',type:'circle',source:'osm-aerial-st',minzoom:11,layout:{visibility:'none'},paint:{'circle-radius':['interpolate',['linear'],['zoom'],11,2.5,15,4.5],'circle-stroke-width':2}},
+    {id:'aerial-st-lab',type:'symbol',source:'osm-aerial-st',minzoom:12.5,layout:{visibility:'none','text-field':['get','n'],'text-font':FR,'text-size':12,'text-variable-anchor':['left','right','top','bottom'],'text-radial-offset':.7,'text-optional':true}},
+    {id:'aerial-lab',type:'symbol',source:'osm-aerial',minzoom:12,layout:{visibility:'none','symbol-placement':'line','text-field':['get','n'],'text-font':FR,'text-size':12}},
+    {id:'ferry',type:'line',source:'osm-ferry',layout:{visibility:'none','line-cap':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],7,1.2,13,2.5,16,3.5],'line-dasharray':[1,2]}},
+    {id:'ferry-lab',type:'symbol',source:'osm-ferry',minzoom:10,layout:{visibility:'none','symbol-placement':'line','text-field':['get','n'],'text-font':FR,'text-size':12}},
+    {id:'lines',type:'line',source:'lines',layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWK(LW)}},
+    {id:'line-hl',type:'line',source:'lines',filter:['==',['get','i'],-1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':LWK(LWH)}},
+    {id:'lines-sk',type:'line',source:'lines',filter:['==',['get','sk'],1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-offset':LOFF,'line-width':['interpolate',['linear'],['zoom'],7,.4,10,.8,11,1,12.5,1.5,13.5,2,16,2.8]}},   // 新幹線: 線の中央の細い線
+    {id:'hub-o',type:'line',source:'hubs',minzoom:HUBZ,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],HUBZ,15,17,22]}},
+    {id:'hub-i',type:'line',source:'hubs',minzoom:HUBZ,layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':['interpolate',['linear'],['zoom'],HUBZ,11.5,17,18]}},
+    {id:'plat',type:'circle',source:'plats',minzoom:HUBZ,paint:{'circle-radius':['interpolate',['linear'],['zoom'],HUBZ,3,17,4.5],'circle-stroke-width':2}},
+    {id:'fav',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+4.5),'circle-color':'#f5b301'}},   // お気に入りの駅の黄色い輪
+    {id:'st',type:'circle',source:'st',filter:['!=',['get','hub'],1]},
+    {id:'st-hub',type:'circle',source:'st',filter:['==',['get','hub'],1],maxzoom:HUBZ},   // 帯で描く駅も、縮小時は丸1つ
+    {id:'sel-o',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+6)}},
+    {id:'sel-i',type:'circle',source:'st',filter:['==',['get','i'],-1],paint:{'circle-radius':byZoom(r=>r+2)}},
+    ...LABELS.map(([id,f,minzoom])=>({id,type:'symbol',source:'st',minzoom,filter:f,layout:labLayout})),
+    {id:'lab-line',type:'symbol',source:'st',filter:['==',['get','i'],-1],layout:labLayout},
+    {id:'lab-sel',type:'symbol',source:'st',filter:['==',['get','i'],-1],layout:{...labLayout,'text-font':FB,'text-size':16,'text-radial-offset':1}}]};
+
+
+const bbox=ids=>{let x0=180,y0=90,x1=-180,y1=-90;for(const i of ids){const g=G[i];x0=Math.min(x0,g.lo);x1=Math.max(x1,g.lo);y0=Math.min(y0,g.la);y1=Math.max(y1,g.la)}return[[x0,y0],[x1,y1]]};
+function padding(){const open=!sheet.classList.contains('off'),wide=innerWidth>=900;
+  return{top:hdr.offsetHeight+28,bottom:(open&&!wide?sheet.offsetHeight:0)+28,left:48,right:48+(open&&wide?408:0)}}
+
+const map=new maplibregl.Map({container:mapEl,style,bounds:bbox(allIds),fitBoundsOptions:{padding:padding()},
+  minZoom:zOf(300),maxZoom:17,maxBounds:[[133.5,31.5],[146.0,45.0]],renderWorldCopies:false,
+  dragRotate:false,pitchWithRotate:false,touchPitch:false,attributionControl:false,
+  localIdeographFontFamily:'"Zen Kaku Gothic New", sans-serif'});
+map.touchZoomRotate.disableRotation();map.keyboard.disableRotation();
+const attr=new maplibregl.AttributionControl({compact:false,customAttribution:'<a href="#about" data-about>出典・ライセンス</a>'});map.addControl(attr,'bottom-right');
+await new Promise(r=>map.once('load',r));
+
+// ---- 見た目を今の状態・テーマ・設定に合わせる ----
+// 航路・貨物線のデータ（OpenStreetMap、ODbL）。初めて表示にしたときに1回だけ読む
+let osmLoad=null,AER=[],AS={i:-1,j:-1};  // AS: 選んでいるロープウェイ・ケーブルカーの路線 i と駅 j（-1 はなし）
+function loadOSM(){if(osmLoad)return;osmLoad=fetch('osm.json').then(r=>r.json()).then(o=>{
+  const fc=a=>({type:'FeatureCollection',features:a.map((r,i)=>({type:'Feature',properties:{n:r.n,i},geometry:{type:'LineString',coordinates:r.c}}))});
+  AER=o.aerial||[];map.getSource('osm-aerial-st').setData({type:'FeatureCollection',features:AER.flatMap((r,i)=>(r.st||[]).map((x,j)=>[x,j]).filter(([x])=>x[0]).map(([x,j])=>({type:'Feature',properties:{n:x[0],i,j},geometry:{type:'Point',coordinates:[x[1],x[2]]}})))});
+  map.getSource('osm-ferry').setData(fc(o.ferry||[]));map.getSource('osm-freight').setData(fc(o.freight||[]));map.getSource('osm-aerial').setData(fc(o.aerial||[]))}).catch(()=>{osmLoad=null})}
+
+function paint(){
+  const ids=hlIds(),sel=state.g??-1,inL=ids?['in',['get','i'],['literal',ids]]:true;
+  const set=(l,k,v)=>map.setPaintProperty(l,k,v),lay=(l,k,v)=>map.setLayoutProperty(l,k,v);
+  set('bg','background-color',C.bg);
+  // 背景地図: 設定で非表示にできる。ダークでは白黒を反転して暗くする
+  lay('pale','visibility',pref.map==='off'?'none':'visible');
+  // 航路・貨物線（試験的機能）: 表示にしたときだけ site/osm.json を読む
+  const fo=pref.ferry==='on',fr=pref.freight==='on',ae=pref.aerial==='on';if(fo||fr||ae)loadOSM();
+  for(const id of ['aerial','aerial-lab','aerial-st','aerial-st-lab'])lay(id,'visibility',ae?'visible':'none');
+  set('aerial-st','circle-color',C.bg);set('aerial-st','circle-stroke-color',dark?'#d6a2e8':'#8e44ad');set('aerial-st-lab','text-color',C.ink);set('aerial-st-lab','text-halo-color',C.bg);set('aerial-st-lab','text-halo-width',2);
+  set('aerial','line-color',dark?'#d6a2e8':'#8e44ad');set('aerial','line-width',['interpolate',['linear'],['zoom'],8,['case',['==',['get','i'],AS.i],3,1.2],13,['case',['==',['get','i'],AS.i],5,2.5],16,['case',['==',['get','i'],AS.i],6.5,3.5]]);
+  set('aerial-st','circle-radius',['interpolate',['linear'],['zoom'],11,['case',['all',['==',['get','i'],AS.i],['==',['get','j'],AS.j]],5,2.5],15,['case',['all',['==',['get','i'],AS.i],['==',['get','j'],AS.j]],8,4.5]]);set('aerial-lab','text-color',dark?'#d6a2e8':'#8e44ad');set('aerial-lab','text-halo-color',C.bg);set('aerial-lab','text-halo-width',2);
+  for(const id of ['ferry','ferry-lab'])lay(id,'visibility',fo?'visible':'none');lay('freight','visibility',fr?'visible':'none');
+  set('ferry','line-color',dark?'#5aa9e6':'#1f6fb2');set('ferry-lab','text-color',dark?'#8cc4f0':'#1f6fb2');set('ferry-lab','text-halo-color',C.bg);set('ferry-lab','text-halo-width',2);
+  set('freight','line-color',C.mute);set('freight','line-opacity',.8);
+  set('pale','raster-saturation',dark?-1:-.5);set('pale','raster-brightness-min',dark?.42:0);set('pale','raster-brightness-max',dark?.07:1);
+  set('pale','raster-opacity',dark?1:.55);set('pale','raster-contrast',dark?.1:0);
+  set('wards','text-color',C.mute);set('wards','text-opacity',.55);set('wards','text-halo-color',C.bg);set('wards','text-halo-width',1.5);
+  const lc=['get',dark?'cd':'c'];
+  set('lines','line-color',lc);set('lines','line-opacity',ids?.13:1);
+  set('line-hl','line-color',lc);
+  set('lines-sk','line-color',C.bg);set('lines-sk','line-opacity',ids?['case',['==',['get','i'],state.line??-1],1,.13]:1);map.setFilter('line-hl',['==',['get','i'],state.line??-1]);
+  // 駅（帯で描く駅の縮小時の丸 st-hub も同じ見た目）
+  const SS=(k,v)=>{set('st',k,v);set('st-hub',k,v)};
+  const sc=pref.icon==='small'?.6:1,edge=['case',['==',['get','o'],1],C.mute,C.ink];
+  const R=b=>['*',['+',b,['*',1.4,['get','tr']]],['case',['==',['get','o'],1],.8,1],sc];
+  const onL=ids?inL:false;  // 強調中の路線の駅か（強調していなければ常に false）
+  const hide=['all',['<',['get','vt'],1],['!',onL]],hide4=['all',['<',['get','vt'],2],['!',onL]];  // 縮小時は乗換の多い駅と地方部の駅だけ（vt）
+  SS('circle-radius',['interpolate',['linear'],['zoom'],7,['case',hide4,0,R(1.0)],8.98,['case',hide4,0,R(1.4)],9,['case',hide,0,R(1.4)],10,['case',hide,0,R(1.6)],ZS.hideSingle-.02,['case',hide,0,R(1.9)],ZS.hideSingle,R(1.9),11,R(2.0),12,R(3.0),13,R(4.6),16,R(5.6)]);
+  const one=['all',['==',['get','o'],0],['==',['get','nl'],1]];
+  // 縁取りの太さ。丸を隠したズームでは縁取りも0にする（wLo: 縮小時、wHi: 拡大時）
+  const SW=(wLo,wHi)=>['step',['zoom'],['case',hide4,0,wLo],9,['case',hide,0,wLo],ZS.hideSingle,wHi];
+  if(pref.icon==='dot'){SS('circle-color',edge);SS('circle-stroke-color',C.bg);SS('circle-stroke-width',SW(1,1))}
+  else if(pref.icon==='line'){SS('circle-color',C.bg);SS('circle-stroke-color',['case',one,['get',dark?'lcd':'lc'],edge]);
+    SS('circle-stroke-width',SW(['case',one,1.8,1.2],['case',one,2.4,1.6]))}
+  else{SS('circle-color',C.bg);SS('circle-stroke-color',edge);SS('circle-stroke-width',SW(1.2,1.6))}
+  const op=ids?['case',inL,1,.2]:1;SS('circle-opacity',op);SS('circle-stroke-opacity',op);
+  // ターミナル駅の帯とホームの丸
+  set('hub-o','line-color',C.ink);set('hub-i','line-color',C.bg);set('hub-o','line-opacity',op);set('hub-i','line-opacity',op);
+  set('plat','circle-color',C.bg);set('plat','circle-stroke-color',['get',dark?'cd':'c']);set('plat','circle-opacity',op);set('plat','circle-stroke-opacity',op);
+  map.setFilter('fav',['in',['get','i'],['literal',favIds()]]);set('fav','circle-opacity',ids?['case',inL,1,.2]:1);
+  set('sel-o','circle-color',C.ink);set('sel-i','circle-color',C.bg);
+  map.setFilter('sel-o',['==',['get','i'],sel]);map.setFilter('sel-i',['==',['get','i'],sel]);
+  // 駅名
+  const notSel=['!=',['get','i'],sel];
+  for(const [id,f] of LABELS){map.setFilter(id,['all',f,notSel]);lay(id,'visibility',ids?'none':'visible')}
+  map.setFilter('lab-line',ids?['all',inL,notSel]:['==',['get','i'],-1]);
+  map.setFilter('lab-sel',['==',['get','i'],sel]);
+  for(const id of LAB_IDS){set(id,'text-color',edge);set(id,'text-halo-color',C.bg);set(id,'text-halo-width',2)}
+}
+paint();
+
+// ---- カメラ ----
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fit(ids,minU=.35){map.fitBounds(bbox(ids),{padding:padding(),maxZoom:zOf(minU),duration:reduced()?0:450,easing:t=>1-(1-t)**3})}
+
+// ---- シート ----
+const chip=l=>`<button class="chip" data-l="${l.i}" style="--c:${l.c}"><i></i>${esc(short(l.n))}</button>`;
+function stationHTML(i){const g=G[i];
+  const nbRows=g.l.map(li=>{const l=L[li],ns=[...(l.nb.get(i)||[])];
+    return `<li class="nb"><span class="ln" style="--c:${l.c}"><i></i>${esc(short(l.n))}</span><span class="nbs">${ns.length?ns.map(n=>`<button class="nbb" data-g="${n}">${esc(G[n].n)}<em>${fmt(dist(g,G[n]))}</em></button>`).join(''):'<span class="empty">データ範囲の端です</span>'}</span></li>`}).join('');
+  const near=G.filter(o=>o.i!==i).map(o=>[o,dist(g,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
+  const sp=g.sp||[];
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${g.o?'南東北・新潟の外（隣接駅）':esc(g.w)}</span><h2>${g.k?`<span class="yomi">${esc(g.k)}</span>`:''}${esc(g.n)}</h2></div><button class="fav" data-fav="${i}" aria-pressed="${isFav(i)}" aria-label="お気に入り" title="お気に入り">${isFav(i)?'★':'☆'}</button><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>乗り入れ路線（${g.l.length}）</h3><div class="chips">${g.l.map(li=>chip(L[li])).join('')}</div>
+  <h3>隣の駅（直線距離）</h3><ul class="rows">${nbRows}</ul>
+  <h3>近くの駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
+  <h3>${g.sm?'主な名所':`主な名所（${spR(g)}km以内）`}</h3>${sp.length?`<ul class="spots">${sp.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="note">${spNote(g)}</p>`:'<p class="empty">まだ登録がありません</p>'}`}
+// 名所を探した距離（km）。駅の少ない地方部は 2km・3km（spots.py の sr）
+const spR=g=>g.sr===2||g.sr===3?g.sr:1;
+// 名所の注記（sm: 0=Wikidata のみ、1=手動で登録、2=手動で登録＋Wikidata）
+const spNote=g=>{const r=spR(g),far=r>1?'駅の少ない地域なので、':'';
+  return [`Wikidataから、${far}駅から${r}km以内で記事の多い順に表示しています。`,'このアプリで選んだ名所です。',`このアプリで選んだ名所と、Wikidataから${far}駅の${r}km以内で記事の多いものを表示しています。`][g.sm||0]};
+const EXT='target="_blank" rel="noopener"';
+function aboutHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">南東北・新潟 路線図</span><h2>このアプリについて</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <div class="about">
+  <h3>使い方</h3>
+  <p>南東北と新潟県（宮城県・山形県・福島県・新潟県）の鉄道路線図です。駅をタップすると、乗り入れ路線・隣の駅・近くの駅・主な名所を表示します。路線名を押すと、その路線の駅一覧を表示します。距離はすべて直線距離です。</p>
+  <p>データには誤りや古い情報が含まれる場合があります。ラインカラーは各社の色に近い値を設定したもので、公式の色とは異なる場合があります。</p>
+  <h3>出典</h3>
+  <ul>
+  <li>駅・路線: <a href="https://ekidata.jp/" ${EXT}>駅データ.jp</a> のデータを加工して作成</li>
+  <li>線路の形状・新幹線の駅: 「国土数値情報（鉄道データ）」（国土交通省）（<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html" ${EXT}>https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html</a>）を加工して作成</li>
+  <li>背景地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" ${EXT}>地理院タイル</a>（淡色地図）を加工して作成（色・明るさを調整）</li>
+  <li>名所: <a href="https://www.wikidata.org/" ${EXT}>Wikidata</a>（CC0）。名所と駅名のふりがな</li>
+  <li>駅名のふりがなの一部: <a href="https://ja.wikipedia.org/" ${EXT}>日本語版ウィキペディア</a>の各駅の記事に書かれた読みを参照しました</li>
+  <li>航路・貨物線・ケーブルカー・ロープウェイ（試験的機能）: © <a href="https://www.openstreetmap.org/copyright" ${EXT}>OpenStreetMap contributors</a>（ODbL）。データ（osm.json）も ODbL で提供します。ロープウェイの駅名の一部は <a href="https://github.com/gsi-cyberjapan/optimal_bvmap" ${EXT}>国土地理院最適化ベクトルタイル</a> による</li>
+  </ul>
+  <p class="note">このアプリは個人が作成したもので、国土交通省・国土地理院・鉄道事業者が作成したものではありません。</p>
+  <h3>ソフトウェア・フォント</h3>
+  <ul>
+  <li><a href="https://maplibre.org/" ${EXT}>MapLibre GL JS</a>（BSD 3-Clause License）</li>
+  <li>Zen Kaku Gothic New（SIL Open Font License 1.1）</li>
+  <li>Capacitor（MIT License、Android アプリ版のみ）</li>
+  <li>AndroidX・Kotlin 標準ライブラリ（Apache License 2.0、Android アプリ版のみ）</li>
+  </ul>
+  <p><a href="licenses.html">ライセンスの全文</a>（いずれも同梱しています）</p>
+  <h3>外部への接続と保存するデータ</h3>
+  <ul>
+  <li>背景地図を表示するため、国土地理院のサーバー（cyberjapandata.gsi.go.jp）から地図の画像を読み込みます。このとき、お使いの端末の IP アドレスなど通常の通信の情報が国土地理院に届きます。設定で背景地図を「非表示」にすると接続しません</li>
+  <li>それ以外の外部サービス（アクセス解析・広告・フォント配信など）には接続しません。Web 版はこのページを配信する GitHub Pages から読み込みます</li>
+  <li>設定とお気に入りの駅は、お使いの端末（ブラウザ）の中にだけ保存し、どこにも送りません</li>
+  </ul>
+  <h3>ソースコード</h3>
+  <p><a href="https://github.com/hitkose/minamitohoku-rosenzu" ${EXT}>github.com/hitkose/minamitohoku-rosenzu</a></p>
+  </div>`}
+// ロープウェイ・ケーブルカーの情報（試験的機能）
+function aerialHTML(i){const r=AER[i],st=(r.st||[]).filter(x=>x[0]);
+  const src=r.src==='n02'?'国土数値情報（鉄道データ）':'© OpenStreetMap contributors（ODbL）';
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${esc(r.k)}${r.o?'・'+esc(r.o):''}</span><h2>${esc(r.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>駅（${st.length}）</h3>${st.length?`<ul class="rows">${(r.st||[]).map((x,j)=>[x,j]).filter(([x])=>x[0]).map(([x,j])=>`<li><button class="row" data-aers="${i},${j}"><span>${esc(x[0])}</span></button></li>`).join('')}</ul>`:'<p class="empty">駅の情報がありません</p>'}
+  <h3>長さ（線の長さ）</h3><p class="empty">約 ${r.len>=1?r.len.toFixed(1)+' km':Math.round(r.len*1000)+' m'}</p>
+  <p class="note">試験的機能です。出典: ${src}。運行状況は各事業者の情報をご確認ください。</p>`}
+// ロープウェイ・ケーブルカーの駅の詳細（鉄道の駅と同じ並び）
+const AECOL=()=>dark?'#d6a2e8':'#8e44ad';
+function aerialStHTML(i,j){const r=AER[i],x=r.st[j],p={lo:x[1],la:x[2]};
+  const sts=r.st.map((y,k)=>[y,k]).filter(([y])=>y[0]),pos=sts.findIndex(([,k])=>k===j),nb=[sts[pos-1],sts[pos+1]].filter(Boolean);
+  const near=G.map(o=>[o,dist(p,o)]).sort((a,b)=>a[1]-b[1]).slice(0,5);
+  const src=r.src==='n02'?'国土数値情報（鉄道データ）':'© OpenStreetMap contributors（ODbL）';
+  return `<div class="grip"></div><div class="top"><div><span class="kicker">${esc(r.k)}の駅${r.o?'・'+esc(r.o):''}</span><h2>${esc(x[0])}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>乗り入れ路線（1）</h3><div class="chips"><button class="chip" data-aerl="${i}" style="--c:${AECOL()}"><i></i>${esc(r.n)}</button></div>
+  <h3>隣の駅（直線距離）</h3><ul class="rows"><li class="nb"><span class="ln" style="--c:${AECOL()}"><i></i>${esc(r.n)}</span><span class="nbs">${nb.length?nb.map(([y,k])=>`<button class="nbb" data-aers="${i},${k}">${esc(y[0])}<em>${fmt(dist(p,{lo:y[1],la:y[2]}))}</em></button>`).join(''):'<span class="empty">駅の情報がありません</span>'}</span></li></ul>
+  <h3>近くの鉄道の駅（直線距離）</h3><ul class="rows">${near.map(([o,d])=>`<li><button class="row" data-g="${o.i}"><span>${esc(o.n)}<small>${o.l.length}路線</small></span><em>${fmt(d)}</em></button></li>`).join('')}</ul>
+  <p class="note">試験的機能です。出典: ${src}。運行状況は各事業者の情報をご確認ください。</p>`}
+function selectAerialSt(i,j){const r=AER[i];if(!r||!r.st[j])return;state={g:null,line:null};AS={i,j};open(aerialStHTML(i,j));paint();
+  const sts=r.st.filter(y=>y[0]);let x0=180,y0=90,x1=-180,y1=-90;for(const [,x,y] of sts){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  map.fitBounds([[x0,y0],[x1,y1]],{padding:padding(),maxZoom:15,duration:reduced()?0:450})}
+function selectAerial(i){const r=AER[i];if(!r)return;state={g:null,line:null};AS={i,j:-1};open(aerialHTML(i));paint();
+  let x0=180,y0=90,x1=-180,y1=-90;for(const [x,y] of r.c){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  map.fitBounds([[x0,y0],[x1,y1]],{padding:padding(),maxZoom:16,duration:reduced()?0:450})}
+function lineHTML(li){const l=L[li],n=l.order.filter(g=>!G[g].o).length;
+  return `<div class="grip"></div><div class="top"><div><span class="kicker" style="--c:${l.c}"><i></i>${esc(l.co)}・4県内 ${n}駅</span><h2>${esc(l.n)}</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <h3>駅一覧</h3><ul class="rows">${l.order.map(g=>`<li><button class="row" data-g="${g}"><span>${esc(G[g].n)}<small>${G[g].o?'南東北・新潟の外':esc(G[g].w)}</small></span><em>${G[g].l.length}路線</em></button></li>`).join('')}</ul>
+  <p class="note">宮城・山形・福島・新潟の4県の外は、隣の1駅までを表示しています。</p>`}
+// 出典表示がシートに隠れないよう、シートの上に出す
+function placeAttr(){const open=!sheet.classList.contains('off'),wide=innerWidth>=900;
+  const el=mapEl.querySelector('.maplibregl-ctrl-bottom-right');el.style.bottom=open&&!wide?sheet.offsetHeight+'px':'';el.style.right=open&&wide?'408px':''}
+function open(html){sheet.innerHTML=html;sheet.scrollTop=0;sheet.classList.remove('off');placeAttr()}
+function select(i){AS={i:-1,j:-1};state={g:i,line:null};open(stationHTML(i));paint();const ids=[i];G[i].l.forEach(li=>(L[li].nb.get(i)||[]).forEach(n=>ids.push(n)));fit(ids,.5)}
+function selectLine(li){AS={i:-1,j:-1};state={g:null,line:li};open(lineHTML(li));paint();fit(L[li].order,.5)}
+function deselect(){AS={i:-1,j:-1};state={g:null,line:null};sheet.classList.add('off');placeAttr();paint()}
+function reset(){deselect();fit(allIds)}
+// 「このアプリについて」は地図を動かさずにシートで開く
+// 路線図の一覧（地域ごとの別アプリ）。地域を足したら、すべての路線図のこの表を同じように直す
+const MAPS=[['北海道','hokkaido-rosenzu','北海道全域'],['北東北','kitatohoku-rosenzu','青森県・岩手県・秋田県'],['南東北・新潟','minamitohoku-rosenzu','宮城県・山形県・福島県・新潟県'],['首都圏','shutoken-rosenzu','関東地方（1都6県）と山梨県'],['東京23区','tokyo-rosenzu','23区内の駅を詳しく'],
+  ['北陸','hokuriku-rosenzu','富山県・石川県・福井県'],['九州','kyushu-rosenzu','沖縄県を除く7県']];
+const ME='minamitohoku-rosenzu';
+function mapsHTML(){return `<div class="grip"></div><div class="top"><div><span class="kicker">地域を切り替える</span><h2>路線図の一覧</h2></div><button class="x" data-x aria-label="閉じる">×</button></div>
+  <ul class="rows">${MAPS.map(([n,r,d])=>r===ME?`<li><div class="row" aria-current="page"><span>${n}<small>${d}</small></span><em class="here">表示中</em></div></li>`
+    :`<li><a class="row" href="https://hitkose.github.io/${r}/" target="_blank" rel="noopener" aria-label="${n}の路線図を新しいタブで開く"><span>${n}<small>${d}</small></span><em>開く ↗</em></a></li>`).join('')}</ul>
+  <p class="note">新しいタブで開きます。それぞれ別のアプリで、お気に入りの駅や設定はアプリごとに保存されます。</p>
+  <p class="note"><a href="https://hitkose.github.io/" ${EXT}>トップページ（ほかのアプリ）</a></p>`}
+function showMaps(){AS={i:-1,j:-1};state={g:null,line:null};toggleSettings(false);open(mapsHTML());paint()}
+document.addEventListener('click',e=>{if(e.target.closest('[data-maps]')){e.preventDefault();showMaps()}});
+function showAbout(){AS={i:-1,j:-1};state={g:null,line:null};open(aboutHTML());paint()}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-about],a[href="#about"]');if(!a)return;e.preventDefault();toggleSettings(false);showAbout()});
+addEventListener('resize',placeAttr);
+
+sheet.addEventListener('click',e=>{
+  const f=e.target.closest('[data-fav]');if(f){const i=+f.dataset.fav;toggleFav(i);f.setAttribute('aria-pressed',isFav(i));f.textContent=isFav(i)?'★':'☆';return}
+  const as=e.target.closest('[data-aers]');if(as){const [i,j]=as.dataset.aers.split(',').map(Number);selectAerialSt(i,j);return}
+  const al=e.target.closest('[data-aerl]');if(al){selectAerial(+al.dataset.aerl);return}
+  const b=e.target.closest('[data-g],[data-l],[data-x]');if(!b)return;
+  if(b.dataset.g!==undefined)select(+b.dataset.g);else if(b.dataset.l!==undefined)selectLine(+b.dataset.l);else deselect()});
+document.getElementById('reset').addEventListener('click',()=>{q.value='';res.innerHTML='';reset()});
+
+// ---- 検索 ----
+const q=document.getElementById('q'),res=document.getElementById('results');
+let hits=[];
+const OUTER='南東北・新潟の外';
+const resRow=g=>`<li><button class="row" data-g="${g.i}"><span>${isFav(g.i)?'<span class="star">★</span>':''}${esc(g.n)}<small>${g.o?OUTER:esc(g.w)}</small></span><em>${g.l.length}路線</em></button></li>`;
+// 検索欄が空のときは、お気に入りの駅を出す
+function showFavs(){const f=favIds().map(i=>G[i]);hits=[];
+  res.innerHTML='<li class="favh">★ お気に入りの駅</li>'+(f.length?f.map(resRow).join(''):'<li class="empty" style="padding:4px 4px 10px">駅の詳細の ☆ でお気に入りに追加できます</li>')}
+q.addEventListener('focus',()=>{if(!q.value.trim())showFavs()});
+q.addEventListener('input',()=>{const s=q.value.trim();if(!s){showFavs();return}hits=G.filter(g=>g.n.includes(s)).sort((a,b)=>(isFav(b.i)-isFav(a.i))||(a.n.indexOf(s)-b.n.indexOf(s))||(b.l.length-a.l.length)).slice(0,12);
+  res.innerHTML=s&&!hits.length?'<li class="empty" style="padding:10px">見つかりません</li>':hits.map(resRow).join('')});
+q.addEventListener('keydown',e=>{if(e.key==='Enter'&&hits[0]){e.preventDefault();pick(hits[0].i)}else if(e.key==='Escape'){q.value='';res.innerHTML=''}});
+res.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)pick(+b.dataset.g)});
+function pick(i){res.innerHTML='';q.value='';q.blur();select(i)}
+
+// ---- 設定（テーマ・駅のアイコン）。ブラウザに保存する ----
+const setbtn=document.getElementById('setbtn'),setp=document.getElementById('settings');
+for(const k in OSM_OK)if(!OSM_OK[k]){setp.querySelector(`[data-pref="${k}"] [data-v="on"]`).disabled=true;setp.querySelector(`[data-pend="${k}"]`).hidden=false}
+function showPref(){setp.querySelectorAll('[data-pref]').forEach(grp=>grp.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===pref[grp.dataset.pref])))}
+function savePref(){try{localStorage.setItem('minamitohoku-pref',JSON.stringify(pref))}catch(e){}}
+function toggleSettings(show){setp.hidden=!show;setbtn.setAttribute('aria-expanded',show)}
+setbtn.addEventListener('click',()=>{toggleSettings(setp.hidden);res.innerHTML=''});
+setp.addEventListener('click',e=>{const b=e.target.closest('[data-pref] .opt');if(!b||b.disabled)return;const k=b.closest('[data-pref]').dataset.pref;pref[k]=b.dataset.v;savePref();showPref();
+  if(k==='theme'){if(pref.theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=pref.theme}else paint()});
+// パネルの外を押したら閉じるだけにする（地図を押しても駅は選ばない。ドラッグは効く）
+let swallow=false;
+map.getCanvas().addEventListener('pointerdown',()=>{swallow=false;res.innerHTML=''});
+document.addEventListener('pointerdown',e=>{if(!setp.hidden&&!setp.contains(e.target)&&!setbtn.contains(e.target)){toggleSettings(false);if(mapEl.contains(e.target))swallow=true}});
+showPref();
+addEventListener('keydown',e=>{if(e.key!=='Escape'||document.activeElement===q)return;if(!setp.hidden){toggleSettings(false);setbtn.focus()}else deselect()});
+
+// ---- タップ ----
+// タップの判定: 駅名の文字の真上 → 駅の丸のすぐ近く(10px以内) → ターミナル駅の帯 → 駅名ラベル(上下左右に6px広げる) → 22px以内で一番近い駅
+function hit(p){let best=null,bd=22;
+  // 駅名の文字の真上を押したら、その駅を最優先する（全体表示などで丸と文字が近いとき、押した文字の駅を選ぶ）
+  const on=map.queryRenderedFeatures([[p.x-1,p.y-1],[p.x+1,p.y+1]],{layers:LAB_IDS});
+  if(on.length)return on[0].properties.i;
+  // 画面に描かれている駅の丸だけを候補にする（縮小時に隠している駅は選ばない）
+  const cand=new Set(map.queryRenderedFeatures([[p.x-bd,p.y-bd],[p.x+bd,p.y+bd]],{layers:['st','st-hub']}).map(f=>f.properties.i));
+  // 縮小時に隠している駅（paint() の hide・hide4 と同じ条件）は候補から外す
+  const z=map.getZoom(),hl=hlIds(),shown=i=>(hl&&hl.includes(i))||(z<9?G[i].l.length>=4:z<ZS.hideSingle?G[i].l.length>=2:true);
+  for(const i of cand){if(!shown(i))continue;const g=G[i],s=map.project([g.lo,g.la]),d=Math.hypot(s.x-p.x,s.y-p.y);if(d<bd){bd=d;best=g.i}}
+  if(best!==null&&bd<10)return best;
+  const hb=map.queryRenderedFeatures([[p.x-3,p.y-3],[p.x+3,p.y+3]],{layers:['plat','hub-i','hub-o']});
+  if(hb.length)return hb[0].properties.i;
+  const f=map.queryRenderedFeatures([[p.x-6,p.y-6],[p.x+6,p.y+6]],{layers:LAB_IDS});
+  return f.length?f[0].properties.i:best}
+map.on('click',e=>{if(swallow){swallow=false;return}const g=hit(e.point);
+  // 鉄道の駅がなければ、ロープウェイ・ケーブルカー（表示中のとき）の線・駅を探す
+  if(g===null&&pref.aerial==='on'){const p=e.point,f=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['aerial-st','aerial-st-lab','aerial','aerial-lab']});if(f.length){const st=f.find(x=>x.layer.id.startsWith('aerial-st'));if(st)selectAerialSt(st.properties.i,st.properties.j);else selectAerial(f[0].properties.i);return}}
+  if(g!==null)select(g);
+  else if(innerWidth<900&&!sheet.classList.contains('off'))deselect();   // 地図はズームアウトしない（今の位置のまま）
+});
+
+// ---- テーマの変更 ----
+const onTheme=()=>{readColors();paint()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',onTheme);
+new MutationObserver(onTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+// ホーム画面に追加したとき・オフラインのため
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
