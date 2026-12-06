@@ -176,8 +176,9 @@ if os.path.exists('data/through.csv'):
   bycode={}
   for row in csv.DictReader(l for l in open('data/through.csv',encoding='utf-8') if not l.startswith('#')):
     cs=[]
+    # 路線名は表示名（区間の注記を外したもの）でも、駅データ.jp の路線名そのまま（「JR山陽本線(姫路～岡山)」など、同じ路線の区間どうし）でもよい
     for ln_name in (row['路線1'],row['路線2']):
-      c=[c for c,s_ in act.items() if nm(s_['station_name'])==nm(row['駅名']) and _lname(s_['line_cd'])==ln_name and c in anchor] if any(_lname(l)==ln_name for l in edges) else []
+      c=[c for c,s_ in act.items() if nm(s_['station_name'])==nm(row['駅名']) and ln_name in (_lname(s_['line_cd']),ln[s_['line_cd']]['line_name']) and c in anchor and c not in cs]
       cs+=c[:1]
     if len(cs)<2: print('through: not found',row);continue
     pts=[bycode.get(c,anchor[c]) for c in cs]
