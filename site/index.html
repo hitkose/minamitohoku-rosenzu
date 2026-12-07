@@ -171,7 +171,7 @@ let C={},dark=false;
 const pref={theme:'auto',icon:'ring',map:'on',ferry:'off',freight:'off',aerial:'off'};
 try{const p=JSON.parse(localStorage.getItem('minamitohoku-pref')||'{}');if(['auto','light','dark'].includes(p.theme))pref.theme=p.theme;if(['ring','dot','line','small'].includes(p.icon))pref.icon=p.icon;if(['on','off'].includes(p.map))pref.map=p.map;for(const k of ['ferry','freight','aerial'])if(['on','off'].includes(p[k]))pref[k]=p[k]}catch(e){}
 // 航路・貨物線のデータの取得が終わっているか（scripts/osm_extras.py が書き換える）。終わっていない種類は選べない
-const OSM_OK={"ferry":true,"freight":false};
+const OSM_OK={"ferry":false,"freight":false};
 for(const k in OSM_OK)if(!OSM_OK[k])pref[k]='off';
 // ダークモード用に暗いラインカラーを明るくする
 function lighten(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,lum=(.299*r+.587*g+.114*b)/255;
